@@ -2,7 +2,8 @@
   "dependencies": {
     "@geist-ui/core": "^2.3.8",
     "geist": "^1.3.1",
-    "recharts": "^2.15.1"
+    "recharts": "^2.15.1",
+    "typescript": "^5.9.2"
   },
   "scripts": {
     "build:embed": "node build-embed.js"
