@@ -187,6 +187,7 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
     effort: initialUseCase?.effort,
     answers: initialUseCase?.answers || {}
   });
+  const [completionWarnings, setCompletionWarnings] = useState<string[]>([]);
 
   // Calculate the recommended implementation type
   const recommendedImplementation = determineImplementationType(formData.answers);
@@ -236,7 +237,16 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
   ];
 
   const handleNext = () => {
+    const completionStatus = getStepCompletionStatus();
+    
     if (currentStep < steps.length - 1) {
+      // Update warnings for incomplete steps - just show section titles
+      if (!completionStatus.isComplete) {
+        setCompletionWarnings(prev => [...prev.filter(w => w !== steps[currentStep].title), 
+          steps[currentStep].title]);
+      } else {
+        setCompletionWarnings(prev => prev.filter(w => w !== steps[currentStep].title));
+      }
       setCurrentStep(prev => prev + 1);
     } else {
       handleSubmit();
@@ -244,6 +254,23 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
   };
 
   const handleSubmit = () => {
+    // Check if all required fields are filled for final submission
+    const missingRequired = [];
+    if (!formData.name) missingRequired.push('Name');
+    if (!formData.description) missingRequired.push('Description');
+    
+    // Check required questions across all steps
+    const allRequiredQuestions = steps.flatMap(step => step.questions || [])
+      .filter(q => q.required);
+    const missingQuestions = allRequiredQuestions.filter(q => !formData.answers?.[q.id]);
+    
+    if (missingRequired.length > 0 || missingQuestions.length > 0) {
+      const allMissing = [...missingRequired, ...missingQuestions.map(q => q.text)];
+      if (!confirm(`The following required fields are missing:\n\n${allMissing.join('\n')}\n\nDo you want to submit anyway? The AI scoring may be less accurate.`)) {
+        return;
+      }
+    }
+
     // If we're editing an existing use case and have impact and effort values, use those
     if (initialUseCase?.impact && initialUseCase?.effort) {
       onSubmit({
@@ -354,16 +381,24 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
     });
   };
 
-  const isStepValid = () => {
+  const getStepCompletionStatus = () => {
     if (currentStep === 0) {
-      return formData.name && formData.description;
+      const missing = [];
+      if (!formData.name) missing.push('Name');
+      if (!formData.description) missing.push('Description');
+      return { isComplete: missing.length === 0, missing };
     }
     
     const currentQuestions = steps[currentStep].questions || [];
     const requiredQuestions = currentQuestions.filter(q => q.required);
+    const missingQuestions = requiredQuestions.filter(q => !formData.answers?.[q.id]);
     
-    return requiredQuestions.every(q => formData.answers?.[q.id]);
+    return { 
+      isComplete: missingQuestions.length === 0, 
+      missing: missingQuestions.map(q => q.text) 
+    };
   };
+
 
   const getNumericScore = (answer: string | undefined, questionId: string) => {
     if (!answer || answer === 'Not relevant') return 0;
@@ -406,6 +441,18 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
           </svg>
         </button>
       </div>
+
+      {/* Display completion warnings */}
+      {completionWarnings.length > 0 && (
+        <div className="mb-4 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+          <h4 className="text-sm font-medium text-yellow-400 mb-2">Incomplete sections:</h4>
+          <ul className="text-xs text-yellow-300 space-y-1">
+            {completionWarnings.map((warning, index) => (
+              <li key={index}>• {warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="space-y-4">
         {currentStep === 0 ? (
@@ -506,24 +553,36 @@ export function UseCaseForm({ onSubmit, onCancel, initialUseCase }: UseCaseFormP
           Previous
         </button>
         <div className="flex gap-1">
-          {steps.map((_, index) => (
-            <div
-              key={index}
-              className={`w-2 h-2 rounded-full ${
-                index === currentStep ? 'bg-[#F4F5F8]' : 'bg-[#F4F5F8]/20'
-              }`}
-            />
-          ))}
+          {steps.map((step, index) => {
+            // Calculate completion for each step
+            let isStepComplete = false;
+            if (index === 0) {
+              isStepComplete = !!(formData.name && formData.description);
+            } else {
+              const stepQuestions = step.questions || [];
+              const requiredQuestions = stepQuestions.filter(q => q.required);
+              isStepComplete = requiredQuestions.every(q => formData.answers?.[q.id]);
+            }
+            
+            return (
+              <div
+                key={index}
+                className={`w-2 h-2 rounded-full ${
+                  index === currentStep 
+                    ? 'bg-[#F4F5F8]' 
+                    : isStepComplete 
+                    ? 'bg-green-400' 
+                    : 'bg-[#F4F5F8]/20'
+                }`}
+                title={`${step.title} ${isStepComplete ? '(Complete)' : '(Incomplete)'}`}
+              />
+            );
+          })}
         </div>
         <button
           type="button"
           onClick={handleNext}
-          disabled={!isStepValid()}
-          className={`px-4 py-1.5 rounded-lg text-sm ${
-            isStepValid()
-              ? 'bg-[#F4F5F8]/10 hover:bg-[#F4F5F8]/20'
-              : 'bg-[#F4F5F8]/5 text-[#F4F5F8]/40 cursor-not-allowed'
-          }`}
+          className="px-4 py-1.5 rounded-lg text-sm bg-[#F4F5F8]/10 hover:bg-[#F4F5F8]/20"
         >
           {currentStep === steps.length - 1 ? 'Submit' : 'Next'}
         </button>
