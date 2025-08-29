@@ -1,0 +1,7 @@
+{
+  "buildCommand": "cd ai-framework-demo && npm run build",
+  "outputDirectory": "ai-framework-demo/.next",
+  "installCommand": "cd ai-framework-demo && npm install",
+  "framework": "nextjs",
+  "rootDirectory": "ai-framework-demo"
+}
