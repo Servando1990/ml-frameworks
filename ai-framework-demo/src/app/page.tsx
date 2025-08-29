@@ -1,5 +1,6 @@
 import { AIPrioritizationFramework } from '../components/AIPrioritizationFramework';
 
+// Test Vercel deployment configuration
 export default function Home() {
   return (
     <div className="p-4">
